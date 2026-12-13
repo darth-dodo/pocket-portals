@@ -1,5 +1,6 @@
 """Tests for TurnExecutor class."""
 
+import asyncio
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -352,3 +353,21 @@ def test_executor_agent_order_preserved(
     # Verify narrative order matches
     expected_narrative = "Keeper\n\nNarrator\n\nJester"
     assert result.narrative == expected_narrative
+
+
+@pytest.mark.asyncio
+async def test_executor_concurrent_turns_do_not_share_state(
+    executor: TurnExecutor, mock_agents: tuple[Any, Any, Any]
+) -> None:
+    """Concurrent turns for different sessions each get their own flow state."""
+    narrator, _, _ = mock_agents
+    narrator.respond.side_effect = lambda action, context: f"reply to {action}"
+    routing = RoutingDecision(agents=["narrator"], include_jester=False, reason="t")
+
+    a, b = await asyncio.gather(
+        executor.execute_async("action A", routing, "ctx", session_id="a"),
+        executor.execute_async("action B", routing, "ctx", session_id="b"),
+    )
+
+    assert a.narrative == "reply to action A"
+    assert b.narrative == "reply to action B"

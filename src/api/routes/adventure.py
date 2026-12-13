@@ -404,6 +404,7 @@ async def process_action(
         action=action,
         routing=routing,
         context=context,
+        session_id=state.session_id,
     )
 
     # Store exchange in session (auto-limits to 20)

@@ -5,6 +5,7 @@ Flow system. It coordinates routing decisions, agent execution, and response
 aggregation through a declarative flow-based approach.
 """
 
+import asyncio
 from typing import Any
 
 from crewai.flow.flow import Flow, listen, router, start
@@ -87,7 +88,7 @@ class ConversationFlow(Flow[ConversationFlowState]):
         return self.state
 
     @listen(route_action)
-    def execute_agents(self) -> ConversationFlowState:
+    async def execute_agents(self) -> ConversationFlowState:
         """Execute each routed agent and collect responses.
 
         Executes agents in the order specified by the routing decision.
@@ -95,6 +96,8 @@ class ConversationFlow(Flow[ConversationFlowState]):
         contextual choices in a single LLM call. Other agents use respond().
         Context is accumulated so later agents can see earlier responses.
         If jester inclusion is flagged, executes jester last.
+        Agent calls are blocking LLM calls, so they run in a worker thread
+        to keep the event loop free for other sessions.
 
         Returns:
             Updated state with agent responses stored
@@ -109,7 +112,8 @@ class ConversationFlow(Flow[ConversationFlowState]):
 
                 # Narrator uses structured response with choices
                 if agent_name == "narrator" and hasattr(agent, "respond_with_choices"):
-                    response = agent.respond_with_choices(
+                    response = await asyncio.to_thread(
+                        agent.respond_with_choices,
                         action=self.state.action,
                         context=accumulated_context,
                     )
@@ -120,7 +124,8 @@ class ConversationFlow(Flow[ConversationFlowState]):
                 elif agent_name == "keeper" and hasattr(
                     agent, "resolve_action_with_moments"
                 ):
-                    keeper_response = agent.resolve_action_with_moments(
+                    keeper_response = await asyncio.to_thread(
+                        agent.resolve_action_with_moments,
                         action=self.state.action,
                         context=accumulated_context,
                     )
@@ -133,7 +138,8 @@ class ConversationFlow(Flow[ConversationFlowState]):
                             significance=keeper_response.moment_significance,
                         )
                 else:
-                    content = agent.respond(
+                    content = await asyncio.to_thread(
+                        agent.respond,
                         action=self.state.action,
                         context=accumulated_context,
                     )
@@ -147,7 +153,8 @@ class ConversationFlow(Flow[ConversationFlowState]):
 
             # Execute jester if flagged (sees all previous responses)
             if self.state.include_jester:
-                jester_content = self.agents["jester"].respond(
+                jester_content = await asyncio.to_thread(
+                    self.agents["jester"].respond,
                     action=self.state.action,
                     context=accumulated_context,
                 )

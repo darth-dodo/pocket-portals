@@ -65,6 +65,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **NES.css Dependency**: Replaced with modern, custom CSS button system
 - **Keyboard Shortcuts**: Simplified interaction model for mobile-first approach
 
+### Fixed
+- Replaced retired Claude model IDs with `anthropic/claude-haiku-4-5-20251001`
+- Stopped sending `temperature`, which Anthropic API version 2026-10-21 rejects
+- Each turn now gets its own `ConversationFlow`, so concurrent sessions no longer share flow state
+- Adventure turns now pass the real `session_id` to the turn executor
+- Agent LLM calls in the conversation flow run in a worker thread instead of blocking the event loop
+
 ## [0.1.0] - 2025-12-21
 
 ### Added
