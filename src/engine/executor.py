@@ -50,8 +50,8 @@ class TurnExecutor:
     internally leveraging CrewAI's Flow-based orchestration for agent
     coordination and response aggregation.
 
-    Attributes:
-        flow: ConversationFlow instance for orchestration
+    A fresh ConversationFlow is built per call so concurrent sessions never
+    share flow state; the agent instances are shared.
     """
 
     def __init__(self, narrator: Any, keeper: Any, jester: Any) -> None:
@@ -62,11 +62,11 @@ class TurnExecutor:
             keeper: KeeperAgent instance for lore and mechanics
             jester: JesterAgent instance for chaos and humor
         """
-        self.flow = ConversationFlow(
-            narrator=narrator,
-            keeper=keeper,
-            jester=jester,
-        )
+        self._agents = {"narrator": narrator, "keeper": keeper, "jester": jester}
+
+    def _new_flow(self) -> ConversationFlow:
+        """Build a per-turn flow so concurrent turns do not share state."""
+        return ConversationFlow(**self._agents)
 
     def _create_initial_state(
         self,
@@ -109,7 +109,7 @@ class TurnExecutor:
         initial_state = self._create_initial_state(action, routing, context, session_id)
 
         # Execute the flow (sync - uses asyncio.run internally)
-        final_state = self.flow.kickoff(inputs=initial_state.model_dump())
+        final_state = self._new_flow().kickoff(inputs=initial_state.model_dump())
 
         # Build AgentResponse list from flow responses
         responses = self._build_responses(final_state)
@@ -144,7 +144,9 @@ class TurnExecutor:
         initial_state = self._create_initial_state(action, routing, context, session_id)
 
         # Execute the flow asynchronously
-        final_state = await self.flow.kickoff_async(inputs=initial_state.model_dump())
+        final_state = await self._new_flow().kickoff_async(
+            inputs=initial_state.model_dump()
+        )
 
         # Build AgentResponse list from flow responses
         responses = self._build_responses(final_state)
